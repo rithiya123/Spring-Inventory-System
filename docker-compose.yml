@@ -1,0 +1,75 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:13-alpine
+    container_name: recovery-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Auth Service
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: auth-service
+    ports:
+      - "8081:8080"
+    environment:
+      SERVER_PORT: 8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Inventory Service
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile
+    container_name: inventory-service
+    ports:
+      - "8082:8080"
+    environment:
+      SERVER_PORT: 8080
+    depends_on:
+      - postgres
+      - auth-service
+
+  # Recovery Service
+  recovery-service:
+    build:
+      context: ./recovery-service
+      dockerfile: Dockerfile
+    container_name: recovery-service
+    ports:
+      - "8083:8080"
+    environment:
+      SERVER_PORT: 8080
+    depends_on:
+      - postgres
+      - inventory-service
+
+  # Frontend
+  frontend:
+    build:
+      context: ./inventory-frontend
+      dockerfile: Dockerfile
+    container_name: recovery-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - auth-service
+      - inventory-service
+      - recovery-service
+
+volumes:
+  postgres_data:
